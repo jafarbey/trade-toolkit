@@ -41,30 +41,30 @@ var label[] zoneLabels = array.new_label(), atr14 = ta.atr(14)
 addZone(_top, _bottom, _isResistance, _startBar, _age) =>
     _mid = (_top + _bottom) / 2
     _span = _top - _bottom
-    _half = math.min(math.max(_span <= 0 ? _mid * 0.002 : math.min(_span / 2, _mid * 0.005), 0.5 * atr14), _mid * 0.01)
+    _half = _mid * (_span <= 0 ? 0.00175 : 0.00325)
     _topC = _mid + _half
     _botC = _mid - _half
     _transp = 70
     _col = _isResistance ? (close > _mid ? color.new(#FF8C00, _transp) : color.new(#00BFFF, _transp)) : (close < _mid ? color.new(#00BFFF, _transp) : color.new(#FF8C00, _transp))
     _flipped = _isResistance ? close > _mid : close < _mid
-    _baseCol = color.new(_isResistance ? #00BFFF : #FF8C00, _transp)
+    _baseCol = _isResistance ? color.new(#00BFFF, _transp) : color.new(#FF8C00, _transp)
     _crossAgo = ta.barssince(ta.cross(close, _mid))
     _split = math.max(bar_index - 200, _flipped and not na(_crossAgo) ? bar_index - _crossAgo : bar_index - 200)
     _bx = box.new(bar_index - 200, _topC, _split, _botC, border_color=color.new(#000000, 100), bgcolor=_baseCol, extend=extend.left)
     _bx2 = box.new(_split, _topC, bar_index, _botC, border_color=color.new(#000000, 100), bgcolor=_col, extend=extend.right)
     array.push(zoneBoxes, _bx2)
-    label _lb = na // label.new(bar_index, _mid, "Liquidity Zone " + str.tostring(_mid, format.mintick), style=label.style_label_left, color=color.new(color.black, 48), textcolor=_col, size=size.small)
+    label _lb = label.new(bar_index - 14, _mid, str.tostring(_mid, format.mintick), style=label.style_label_left, color=color.new(color.white, 100), textcolor=color.white, size=size.small)
     array.push(zoneBoxes, _bx)
     array.push(zoneLabels, _lb)
     if array.size(zoneBoxes) > 16
         box.delete(array.shift(zoneBoxes))
         label.delete(array.shift(zoneLabels))
-ph = ta.pivothigh(high, 5, 5)
-pl = ta.pivotlow(low, 5, 5)
+ph = ta.pivothigh(high, 10, 10)
+pl = ta.pivotlow(low, 10, 10)
 if not na(ph)
-    array.push(swingHighs, ph), array.push(swingHighBars, bar_index - 5)
+    array.push(swingHighs, ph), array.push(swingHighBars, bar_index - 10)
 if not na(pl)
-    array.push(swingLows, pl), array.push(swingLowBars, bar_index - 5)
+    array.push(swingLows, pl), array.push(swingLowBars, bar_index - 10)
 if showZones and barstate.islast and not zonesDrawn
     zonesDrawn := true
     float[] resMin = array.new_float()
@@ -74,7 +74,7 @@ if showZones and barstate.islast and not zonesDrawn
         _b = array.get(swingHighBars, _i)
         bool _merged = false
         for [_j, _mn] in resMin
-            if not _merged and _p >= _mn * 0.99 and _p <= array.get(resMax, _j) * 1.01
+            if not _merged and _p >= _mn * 0.9965 and _p <= array.get(resMax, _j) * 1.0035
                 array.set(resMin, _j, math.min(_mn, _p))
                 array.set(resMax, _j, math.max(array.get(resMax, _j), _p))
                 array.set(resLast, _j, _b)
@@ -88,7 +88,7 @@ if showZones and barstate.islast and not zonesDrawn
         _b = array.get(swingLowBars, _i)
         bool _merged = false
         for [_j, _mn] in supMin
-            if not _merged and _p >= _mn * 0.99 and _p <= array.get(supMax, _j) * 1.01
+            if not _merged and _p >= _mn * 0.9965 and _p <= array.get(supMax, _j) * 1.0035
                 array.set(supMin, _j, math.min(_mn, _p))
                 array.set(supMax, _j, math.max(array.get(supMax, _j), _p))
                 array.set(supLast, _j, _b)
