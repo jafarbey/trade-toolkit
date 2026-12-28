@@ -26,8 +26,8 @@ buf = bufferPct / 100.0
 silver = ta.sma(close, 50)
 gold   = ta.sma(close, 200)
 
-pSilver = plot(silver, "Silver 50-day", color=color.white, linewidth=2)
-pGold = plot(gold,   "Gold 200-day",   color=color.new(#FFD700, 0), linewidth=2)
+pSilver = plot(silver, "Silver 50-day", color=#C0C0C0, linewidth=4)
+pGold = plot(gold,   "Gold 200-day",   color=color.new(#FFD700, 0), linewidth=4)
 pClose = plot(close, "Close (fill anchor)", display=display.none)
 
 // ---------- Shaded territory, bar by bar, following the lines ----------
@@ -37,9 +37,9 @@ aboveSilver = close > silver
 betweenLines = close <= silver and close >= gold
 belowGold = close < gold
 
-fill(pClose, pSilver, color=showTerritory and aboveSilver ? color.new(#14532D, 35) : na, title="BUY/add territory")
-fill(pSilver, pGold, color=showTerritory ? color.new(#92600A, 40) : na, title="Repair territory")
-fill(pClose, pGold, color=showTerritory and belowGold ? color.new(#7F1D1D, 35) : na, title="SELL/take profit territory")
+fill(pClose, pSilver, color=showTerritory and aboveSilver ? color.new(#00E676, 35) : na, title="BUY/add territory")
+fill(pSilver, pGold, color=showTerritory ? color.new(#FFEA00, 40) : na, title="Repair territory")
+fill(pClose, pGold, color=showTerritory and belowGold ? color.new(#FF1744, 35) : na, title="SELL/take profit territory")
 
 // ---------- Buffer Band: close inside = unconfirmed, beyond = confirmed ----------
 silverUp = silver * (1 + buf)
@@ -61,7 +61,7 @@ var label[] zoneLabels = array.new_label()
 addZone(_price, _isResistance) =>
     _col = _isResistance ? color.new(color.red, 30) : color.new(color.teal, 30)
     _ln = line.new(bar_index - 200, _price, bar_index, _price,
-         color=_col, width=1, extend=extend.right)
+         color=_col, width=3, extend=extend.right)
     _lb = label.new(bar_index, _price,
          (_isResistance ? "Liquidity Zone " : "Liquidity Zone ") + str.tostring(_price, format.mintick),
          style=label.style_label_left, color=color.new(color.black, 40),
@@ -186,7 +186,7 @@ if showWrongLine and not na(wrongPrice) and barstate.islast
     line.delete(wrongLn)
     label.delete(wrongLb)
     wrongLn := line.new(ratingBar, wrongPrice, bar_index, wrongPrice,
-         color=color.red, width=2, style=line.style_dashed, extend=extend.right)
+         color=color.white, width=4, style=line.style_dashed, extend=extend.right)
     wrongLb := label.new(bar_index, wrongPrice,
          "WRONG-PRICE LINE " + str.tostring(wrongPrice, format.mintick),
          style=label.style_label_left, color=color.red,
@@ -225,3 +225,20 @@ alertcondition(goldenCross, "Golden Cross confirmed",
      "Trade Toolkit: silver crossed above gold beyond the buffer.")
 alertcondition(deathCross, "Death Cross confirmed",
      "Trade Toolkit: silver crossed below gold beyond the buffer.")
+
+// ---------- Stretch Meter: silver-over-gold separation, illuminated bars only ----------
+// 3 green bars top, 3 gold bars middle (crossing zone), 3 red bars bottom.
+// Gold bars always lit; green lights with positive stretch, red with negative.
+stretchPct = (silver - gold) / gold * 100
+var table stretchMeter = table.new(position.middle_right, 1, 10,
+     bgcolor=color.new(#0A1930, 10), border_color=#4998D8, border_width=2)
+if barstate.islast
+    table.cell(stretchMeter, 0, 0, "Stretch " + str.tostring(stretchPct, "0.0") + "%",
+         text_color=color.white, text_size=size.small)
+    for i = 0 to 8
+        lit = i >= 3 and i <= 5 ? true :
+             i < 3 ? stretchPct > (2 - i) * 5 :
+             stretchPct < -(i - 6) * 5 - 0.001
+        barCol = i < 3 ? #00E676 : i <= 5 ? #FFC107 : #FF1744
+        table.cell(stretchMeter, 0, i + 1, lit ? "███" : "",
+             text_color=barCol, text_size=size.normal)
