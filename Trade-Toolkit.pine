@@ -45,7 +45,7 @@ var label[] zoneLabels = array.new_label(), atr14 = ta.atr(14)
 addZone(_top, _bottom, _isResistance, _startBar, _age) =>
     _mid = (_top + _bottom) / 2
     _span = _top - _bottom
-    _half = _mid * (_span <= 0 ? 0.00175 : 0.00325)
+    _half = _mid * (_span <= 0 ? 0.0036 : 0.00325)
     _topC = _mid + _half
     _botC = _mid - _half
     _transp = 70
@@ -82,7 +82,7 @@ if showZones and barstate.islast and not zonesDrawn
         _b = array.get(swingHighBars, _i)
         bool _merged = false
         for [_j, _mn] in resMin
-            if not _merged and _p >= _mn * 0.9965 and _p <= array.get(resMax, _j) * 1.0035
+            if false and not _merged and _p >= _mn * 0.9965 and _p <= array.get(resMax, _j) * 1.0035
                 array.set(resMin, _j, math.min(_mn, _p))
                 array.set(resMax, _j, math.max(array.get(resMax, _j), _p))
                 array.set(resLast, _j, _b)
@@ -96,7 +96,7 @@ if showZones and barstate.islast and not zonesDrawn
         _b = array.get(swingLowBars, _i)
         bool _merged = false
         for [_j, _mn] in supMin
-            if not _merged and _p >= _mn * 0.9965 and _p <= array.get(supMax, _j) * 1.0035
+            if false and not _merged and _p >= _mn * 0.9965 and _p <= array.get(supMax, _j) * 1.0035
                 array.set(supMin, _j, math.min(_mn, _p))
                 array.set(supMax, _j, math.max(array.get(supMax, _j), _p))
                 array.set(supLast, _j, _b)
