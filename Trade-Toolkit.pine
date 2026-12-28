@@ -17,7 +17,7 @@ showWrongLine  = input.bool(true,  "Wrong-Price Line",        group="Features")
 showStamps     = input.bool(true,  "Setup Stamps",            group="Features")
 
 bufferPct = input.float(3.00, "Buffer %", minval=0.0, step=0.25, group="Rules")
-zoneCount = input.int(4, "Liquidity Zones each side", minval=1, maxval=8, group="Rules")
+zoneCount = input.int(2, "Liquidity Zones each side", minval=1, maxval=8, group="Rules")
 pivotLen  = input.int(10, "Swing pivot length", minval=3, group="Rules")
 
 buf = bufferPct / 100.0
@@ -54,30 +54,35 @@ pGoldDn   = plot(showBufferBand ? goldDn   : na, "Gold buffer bottom",   color=c
 fill(pSilverUp, pSilverDn, color=color.new(color.yellow, 92), title="Buffer Band (silver)")
 fill(pGoldUp,   pGoldDn,   color=color.new(color.yellow, 92), title="Buffer Band (gold)")
 
-// ---------- Liquidity Zones from swing highs and lows ----------
-var line[] zoneLines = array.new_line()
-var label[] zoneLabels = array.new_label()
-
-addZone(_price, _isResistance) =>
-    _col = _isResistance ? color.new(color.red, 30) : color.new(color.teal, 30)
-    _ln = line.new(bar_index - 200, _price, bar_index, _price,
-         color=_col, width=3, extend=extend.right)
-    _lb = label.new(bar_index, _price,
-         (_isResistance ? "Liquidity Zone " : "Liquidity Zone ") + str.tostring(_price, format.mintick),
-         style=label.style_label_left, color=color.new(color.black, 40),
-         textcolor=_col, size=size.small)
-    array.push(zoneLines, _ln)
-    array.push(zoneLabels, _lb)
-    if array.size(zoneLines) > zoneCount * 2
-        line.delete(array.shift(zoneLines))
-        label.delete(array.shift(zoneLabels))
-
+// ---------- Liquidity Zones: nearest and furthest each side of price ----------
+var float[] swingHighs = array.new_float()
+var float[] swingLows  = array.new_float()
 ph = ta.pivothigh(high, pivotLen, pivotLen)
 pl = ta.pivotlow(low, pivotLen, pivotLen)
-if showZones and not na(ph)
-    addZone(ph, true)
-if showZones and not na(pl)
-    addZone(pl, false)
+if not na(ph)
+    array.push(swingHighs, ph)
+if not na(pl)
+    array.push(swingLows, pl)
+if barstate.islast and showZones
+    nearRes = na, farRes = na, nearSup = na, farSup = na
+    for i = 0 to array.size(swingHighs) - 1
+        v = array.get(swingHighs, i)
+        if v > close
+            nearRes := na(nearRes) or v < nearRes ? v : nearRes
+            farRes  := na(farRes) or v > farRes ? v : farRes
+    for i = 0 to array.size(swingLows) - 1
+        v = array.get(swingLows, i)
+        if v < close
+            nearSup := na(nearSup) or v > nearSup ? v : nearSup
+            farSup  := na(farSup) or v < farSup ? v : farSup
+    for each in array.from(nearRes, farRes)
+        if not na(each)
+            line.new(bar_index - 200, each, bar_index, each, color=color.new(#00BFFF, 55), width=3, extend=extend.right)
+            label.new(bar_index, each, "Liquidity Zone " + str.tostring(each, format.mintick), style=label.style_label_left, color=color.new(color.black, 40), textcolor=color.new(#00BFFF, 55), size=size.small)
+    for each in array.from(nearSup, farSup)
+        if not na(each)
+            line.new(bar_index - 200, each, bar_index, each, color=color.new(#FF8C00, 55), width=3, extend=extend.right)
+            label.new(bar_index, each, "Liquidity Zone " + str.tostring(each, format.mintick), style=label.style_label_left, color=color.new(color.black, 40), textcolor=color.new(#FF8C00, 55), size=size.small)
 
 // ---------- Confirmation: a close beyond the boundary by the buffer ----------
 confirmedAboveSilver = ta.crossover(close, silverUp)
@@ -115,15 +120,15 @@ tightRange = (rangeHigh - rangeLow) / close < 0.08
 rectangleBreak = tightRange[1] and (ta.crossover(close, rangeHigh[1] * (1 + buf)) or ta.crossunder(close, rangeLow[1] * (1 - buf)))
 
 // ---------- Setup Stamps: one small symbol per setup family ----------
-plotshape(showStamps and breakoutBase, title="Breakout From a Base", style=shape.triangleup, location=location.belowbar, color=color.green, size=size.small, text="Breakout From a Base", textcolor=color.white)
-plotshape(showStamps and testOfLine, title="Test of the Line", style=shape.diamond, location=location.belowbar, color=color.new(#FFD700, 0), size=size.small, text="Test of the Line", textcolor=color.white)
-plotshape(showStamps and trendIntact, title="Trend Intact", style=shape.circle, location=location.abovebar, color=color.blue, size=size.small, text="Trend Intact", textcolor=color.white)
-plotshape(showStamps and goldenCross, title="Golden Cross", style=shape.triangleup, location=location.belowbar, color=color.new(#FFD700, 0), size=size.small, text="Golden Cross", textcolor=color.white)
-plotshape(showStamps and deathCross, title="Death Cross", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small, text="Death Cross", textcolor=color.white)
-plotshape(showStamps and capitulationTurn, title="Capitulation and Turn", style=shape.diamond, location=location.belowbar, color=color.purple, size=size.small, text="Capitulation and Turn", textcolor=color.white)
-plotshape(showStamps and breakdown, title="Breakdown", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small, text="Breakdown", textcolor=color.white)
+plotshape(showStamps and breakoutBase, title="Breakout From a Base", style=shape.triangleup, location=location.belowbar, color=color.green, size=size.small)
+plotshape(showStamps and testOfLine, title="Test of the Line", style=shape.diamond, location=location.belowbar, color=color.new(#FFD700, 0), size=size.small)
+plotshape(showStamps and trendIntact, title="Trend Intact", style=shape.circle, location=location.abovebar, color=color.blue, size=size.small)
+plotshape(showStamps and goldenCross, title="Golden Cross", style=shape.triangleup, location=location.belowbar, color=color.new(#FFD700, 0), size=size.small)
+plotshape(showStamps and deathCross, title="Death Cross", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small)
+plotshape(showStamps and capitulationTurn, title="Capitulation and Turn", style=shape.diamond, location=location.belowbar, color=color.purple, size=size.small)
+plotshape(showStamps and breakdown, title="Breakdown", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small)
 plotshape(showStamps and volume >= volAvg * 3, title="Volume 3x+", style=shape.xcross, location=location.belowbar, color=color.purple, size=size.small)
-plotshape(showStamps and rectangleBreak, title="Rectangle", style=shape.square, location=location.belowbar, color=color.orange, size=size.small, text="Rectangle", textcolor=color.white)
+plotshape(showStamps and rectangleBreak, title="Rectangle", style=shape.square, location=location.belowbar, color=color.orange, size=size.small)
 
 // ---------- Rating, setup name, wrong price ----------
 var string setupName = "No Setup"
