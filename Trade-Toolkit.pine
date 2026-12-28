@@ -219,19 +219,19 @@ if showWrongLine and not na(wrongPrice) and barstate.islast
     line.delete(wrongLn)
     label.delete(wrongLb)
     wrongLn := line.new(ratingBar, wrongPrice, bar_index, wrongPrice, color=color.white, width=4, style=line.style_dashed, extend=extend.right)
-    //wrongLb := label.new(math.max(nz(ratingBar, bar_index - 190), bar_index - 190), wrongPrice, "WRONG-PRICE LINE " + str.tostring(wrongPrice, format.mintick), style=label.style_label_right, color=color.red, textcolor=color.white, size=size.normal)
+    //wrongLb := label.new(math.max(nz(ratingBar, bar_index - 190), bar_index - 190), wrongPrice, "WRONG-PRICE LINE " + str.tostring(wrongPrice, format.mintick), style=label.style_label_right, color=color.red, textcolor=color.white, size=size.large)
 var table panel = table.new(position.top_left, 1, 5, bgcolor=color.new(#101418, 35), border_color=color.new(#FFFFFF, 75), border_width=1)
 if showPanel and barstate.islast
     table.cell(panel, 0, 0, syminfo.ticker + " — " + str.tostring(confirmedCount) + " confirmed setups", text_color=color.white, text_size=size.small)
     table.cell(panel, 0, 1, (na(wrongPrice) ? "No Setup" : rating + ", wrong " + (rating == "SELL/take profit" ? "above " : "below ") + str.tostring(wrongPrice, format.mintick)), text_color=color.white, text_size=size.small)
-    table.cell(panel, 0, 2, "Silver " + str.tostring(silver, format.mintick) + "   Gold " + str.tostring(gold, format.mintick), text_color=#B0BEC5, text_size=size.small)
+    table.cell(panel, 0, 2, "Silver " + str.tostring(silver, format.mintick) + "  Gold " + str.tostring(gold, format.mintick), text_color=#B0BEC5, text_size=size.small)
     table.cell(panel, 0, 3, "Buffer " + str.tostring(bufferPct, "0.00") + "%", text_color=#B0BEC5, text_size=size.small)
     table.cell(panel, 0, 4, aboveSilver ? "BUY/add territory" : betweenLines ? "Repair territory" : "SELL/take-profit territory", text_color=aboveSilver ? color.green : betweenLines ? color.orange : color.red, text_size=size.small)
 stretch = (silver / gold - 1) * 100
 var table stretchMeter = table.new(position.middle_right, 1, 7, bgcolor=color.new(color.black, 20), border_color=color.white, border_width=2, frame_color=color.white, frame_width=3)
 if barstate.islast
-    table.cell(stretchMeter, 0, 0, "Stretch " + str.tostring(stretch, "#.0") + "%", text_color=color.white, bgcolor=color.new(color.black, 20), text_size=size.small)
-    table.cell(stretchMeter, 0, 1, "███", text_color=stretch >= 30 ? #8B00FF : #2A2E39, text_size=size.large)
+    table.cell(stretchMeter, 0, 0, "Stretch " + str.tostring(stretch, "#.#") + "%", text_color=color.white, bgcolor=color.new(color.black, 20), text_size=size.small)
+    table.cell(stretchMeter, 0, 1, "███", text_color=stretch > 30 ? #8B00FF : #2A2E39, text_size=size.large)
     table.cell(stretchMeter, 0, 2, "███", text_color=stretch > 20 ? #2962FF : #2A2E39, text_size=size.large)
     table.cell(stretchMeter, 0, 3, "███", text_color=stretch > 10 ? #00E676 : #2A2E39, text_size=size.large)
     table.cell(stretchMeter, 0, 4, "███", text_color=stretch > 0 ? #FFEA00 : #2A2E39, text_size=size.large)
