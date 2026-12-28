@@ -36,6 +36,10 @@ var int[] swingHighBars = array.new_int()
 var int[] swingLowBars = array.new_int()
 var float[] swingHighs = array.new_float()
 var float[] swingLows = array.new_float()
+var int[] stampHighBars = array.new_int()
+var int[] stampLowBars = array.new_int()
+var float[] stampHighs = array.new_float()
+var float[] stampLows = array.new_float()
 var bool zonesDrawn = false
 var label[] zoneLabels = array.new_label(), atr14 = ta.atr(14)
 addZone(_top, _bottom, _isResistance, _startBar, _age) =>
@@ -59,12 +63,16 @@ addZone(_top, _bottom, _isResistance, _startBar, _age) =>
     if array.size(zoneBoxes) > 16
         box.delete(array.shift(zoneBoxes))
         label.delete(array.shift(zoneLabels))
-ph = ta.pivothigh(high, 10, 10)
-pl = ta.pivotlow(low, 10, 10)
+ph = ta.pivothigh(high, 10, 10), ph5 = ta.pivothigh(high, 5, 5)
+pl = ta.pivotlow(low, 10, 10), pl5 = ta.pivotlow(low, 5, 5)
 if not na(ph)
     array.push(swingHighs, ph), array.push(swingHighBars, bar_index - 10)
 if not na(pl)
     array.push(swingLows, pl), array.push(swingLowBars, bar_index - 10)
+if not na(ph5)
+    array.push(stampHighs, ph5), array.push(stampHighBars, bar_index - 5)
+if not na(pl5)
+    array.push(stampLows, pl5), array.push(stampLowBars, bar_index - 5)
 if showZones and barstate.islast and not zonesDrawn
     zonesDrawn := true
     float[] resMin = array.new_float()
@@ -144,16 +152,16 @@ rangeHigh = ta.highest(high, 40)
 rangeLow  = ta.lowest(low, 40)
 tightRange = (rangeHigh - rangeLow) / close < 0.08
 rectangleBreak = tightRange[1] and (ta.crossover(close, rangeHigh[1] * (1 + buf)) or ta.crossunder(close, rangeLow[1] * (1 - buf)))
-prevHigh = array.size(swingHighs) >= 2 ? array.get(swingHighs, array.size(swingHighs) - 2) : na
-prevHighBar = array.size(swingHighBars) >= 2 ? array.get(swingHighBars, array.size(swingHighBars) - 2) : na
-prevLow = array.size(swingLows) >= 2 ? array.get(swingLows, array.size(swingLows) - 2) : na
-prevLowBar = array.size(swingLowBars) >= 2 ? array.get(swingLowBars, array.size(swingLowBars) - 2) : na
-doubleTop = not na(ph) and not na(prevHigh) and math.abs(ph - prevHigh) / prevHigh < 0.01 and (bar_index - 5) - prevHighBar >= 10
-doubleBottom = not na(pl) and not na(prevLow) and math.abs(pl - prevLow) / prevLow < 0.01 and (bar_index - 5) - prevLowBar >= 10
-hsLeft = array.size(swingHighs) >= 3 ? array.get(swingHighs, array.size(swingHighs) - 3) : na
-hsHead = array.size(swingHighs) >= 3 ? array.get(swingHighs, array.size(swingHighs) - 2) : na
-hsRight = array.size(swingHighs) >= 3 ? array.get(swingHighs, array.size(swingHighs) - 1) : na
-headShoulders = not na(ph) and not na(hsLeft) and hsHead > hsLeft * 1.01 and hsHead > hsRight * 1.01 and math.abs(hsLeft - hsRight) / hsLeft < 0.03
+prevHigh = array.size(stampHighs) >= 2 ? array.get(stampHighs, array.size(stampHighs) - 2) : na
+prevHighBar = array.size(stampHighBars) >= 2 ? array.get(stampHighBars, array.size(stampHighBars) - 2) : na
+prevLow = array.size(stampLows) >= 2 ? array.get(stampLows, array.size(stampLows) - 2) : na
+prevLowBar = array.size(stampLowBars) >= 2 ? array.get(stampLowBars, array.size(stampLowBars) - 2) : na
+doubleTop = not na(ph5) and not na(prevHigh) and math.abs(ph5 - prevHigh) / prevHigh < 0.01 and (bar_index - 5) - prevHighBar >= 10
+doubleBottom = not na(pl5) and not na(prevLow) and math.abs(pl5 - prevLow) / prevLow < 0.01 and (bar_index - 5) - prevLowBar >= 10
+hsLeft = array.size(stampHighs) >= 3 ? array.get(stampHighs, array.size(stampHighs) - 3) : na
+hsHead = array.size(stampHighs) >= 3 ? array.get(stampHighs, array.size(stampHighs) - 2) : na
+hsRight = array.size(stampHighs) >= 3 ? array.get(stampHighs, array.size(stampHighs) - 1) : na
+headShoulders = not na(ph5) and not na(hsLeft) and hsHead > hsLeft * 1.01 and hsHead > hsRight * 1.01 and math.abs(hsLeft - hsRight) / hsLeft < 0.03
 plotshape(showStamps and breakoutBase, title="Breakout From a Base", style=shape.diamond, location=location.belowbar, color=color.white, size=size.small)
 plotshape(showStamps and testOfLine, title="Test of the Line", style=shape.flag, location=location.belowbar, color=color.white, size=size.small)
 plotshape(showStamps and trendIntact, title="Trend Intact", style=shape.triangleup, location=location.belowbar, color=#00BFFF, size=size.small)
