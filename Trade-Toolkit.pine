@@ -9,7 +9,7 @@ showStamps     = input.bool(true,  "Setup Stamps",            group="Features")
 bufferPct = input.float(3.00, "Buffer %", minval=0.0, step=0.25, group="Rules")
 zoneCount = input.int(2, "Liquidity Zones each side", minval=1, maxval=8, group="Rules")
 pivotLen  = input.int(10, "Swing pivot length", minval=3, group="Rules")
-buf = bufferPct / 100.0
+buf = bufferPct / 100.0, zoneMinSep = buf, int len52 = timeframe.isweekly ? 52 : timeframe.ismonthly ? 12 : 252, float hi52 = ta.highest(high, len52), float lo52 = ta.lowest(low, len52)
 silver = ta.sma(close, 50)
 gold   = ta.sma(close, 200)
 pSilver = plot(silver, "Silver 50-day", color= #C0C0C0, linewidth=4)
@@ -64,14 +64,14 @@ addZone(_top, _bottom, _isResistance, _startBar, _age) =>
         bool _flip = _b >= _flipFrom and ((not _isSupport and close[_k] > _topC) or (_isSupport and close[_k] < _botC))
         if _flip
             if _b > _segStart
-                box _seg = box.new(_segStart, _mid * 1.04, _b, _mid * 0.96, border_color=color.new(_isSupport ?  #FF8C00 :  #00BFFF, 25), border_width=1, bgcolor=_isSupport ? _supCol : _resCol)
+                box _seg = box.new(_segStart, _mid * 1.0135, _b, _mid * 0.9865, border_color=color.new(_isSupport ?  #FF8C00 :  #00BFFF, 25), border_width=1, bgcolor=_isSupport ? _supCol : _resCol)
                 array.push(zoneBoxes, _seg)
             _isSupport := not _isSupport
             _segStart := _b
-    box _bx = box.new(_segStart, _mid * 1.04, bar_index + 12, _mid * 0.96, border_color=color.new(_isSupport ?  #FF8C00 :  #00BFFF, 25), border_width=1, bgcolor=_isSupport ? _supCol : _resCol)
+    box _bx = box.new(_segStart, _mid * 1.0135, bar_index + 12, _mid * 0.9865, border_color=color.new(_isSupport ?  #FF8C00 :  #00BFFF, 25), border_width=1, bgcolor=_isSupport ? _supCol : _resCol)
     array.push(zoneBoxes, _bx)
     int _lbX = bar_index - 14 - (array.size(zoneLabels) % 4) * 22
-    label _lb = label.new(_lbX, _mid, str.tostring(_mid, format.mintick) + " " + str.tostring(_retests) + "R", style=label.style_label_left, color= color.new(#000000, 100), textcolor= color.white, size=size.normal)
+    label _lb = label.new(_lbX, _mid, str.tostring(_mid, format.mintick) + " " + str.tostring(_retests) + "R" + (_mid == hi52 ? " 52-week H" : _mid == lo52 ? " 52-week L" : ""), style=label.style_label_left, color= color.new(#000000, 100), textcolor= color.white, size=size.normal)
     array.push(zoneLabels, _lb)
     // zone object caps
     // capped below
@@ -92,61 +92,61 @@ if showZones and barstate.islast and not zonesDrawn
     zonesDrawn := true
     float[] resMin = array.new_float()
     float[] resMax = array.new_float()
-    int[] resLast = array.new_int(), int[] resFirst = array.new_int()
+    int[] resLast = array.new_int(), int[] resFirst = array.new_int(), int[] resScore = array.new_int()
     for [_i, _p] in swingHighs
         _b = array.get(swingHighBars, _i)
-        bool _merged = false
+        bool _merged = false, int _strength = 1
         for [_j, _mn] in resMin
-            if false and not _merged and _p >= _mn * 0.9965 and _p <= array.get(resMax, _j) * 1.0035
-                array.set(resMin, _j, math.min(_mn, _p))
-                array.set(resMax, _j, math.max(array.get(resMax, _j), _p))
-                array.set(resLast, _j, _b)
-                _merged := true
-        if not _merged
-            array.push(resMin, _p), array.push(resMax, _p), array.push(resLast, _b), array.push(resFirst, _b)
+            if _b >= bar_index - len52 + 1 and _p <= hi52 and _p >= lo52 and _p >= _mn * 0.985 and _p <= array.get(resMax, _j) * 1.015
+                array.set(resScore, _j, array.get(resScore, _j) + 1)
+                _strength += 1
+                _strength += 0
+                _merged := false
+        if not _merged and _b >= bar_index - len52 + 1 and _p <= hi52 and _p >= lo52
+            array.push(resMin, _p), array.push(resMax, _p), array.push(resLast, _b), array.push(resFirst, _b), array.push(resScore, _strength)
     float[] supMin = array.new_float()
     float[] supMax = array.new_float()
-    int[] supLast = array.new_int(), int[] supFirst = array.new_int()
+    int[] supLast = array.new_int(), int[] supFirst = array.new_int(), int[] supScore = array.new_int()
     for [_i, _p] in swingLows
         _b = array.get(swingLowBars, _i)
-        bool _merged = false
+        bool _merged = false, int _strength = 1
         for [_j, _mn] in supMin
-            if false and not _merged and _p >= _mn * 0.9965 and _p <= array.get(supMax, _j) * 1.0035
-                array.set(supMin, _j, math.min(_mn, _p))
-                array.set(supMax, _j, math.max(array.get(supMax, _j), _p))
-                array.set(supLast, _j, _b)
-                _merged := true
-        if not _merged
-            array.push(supMin, _p), array.push(supMax, _p), array.push(supLast, _b), array.push(supFirst, _b)
-    int[] resPicked = array.new_int(), int _drawnRes = 0
+            if _b >= bar_index - len52 + 1 and _p <= hi52 and _p >= lo52 and _p >= _mn * 0.985 and _p <= array.get(supMax, _j) * 1.015
+                array.set(supScore, _j, array.get(supScore, _j) + 1)
+                _strength += 1
+                _strength += 0
+                _merged := false
+        if not _merged and _b >= bar_index - len52 + 1 and _p <= hi52 and _p >= lo52
+            array.push(supMin, _p), array.push(supMax, _p), array.push(supLast, _b), array.push(supFirst, _b), array.push(supScore, _strength)
+    array.push(resMin, hi52), array.push(resMax, hi52), array.push(resLast, bar_index), array.push(resFirst, bar_index + ta.highestbars(high, len52)), array.push(resScore, 999), array.push(supMin, lo52), array.push(supMax, lo52), array.push(supLast, bar_index), array.push(supFirst, bar_index + ta.lowestbars(low, len52)), array.push(supScore, 999), int[] resPicked = array.new_int(), float _resMid1 = na, float _resMid2 = na, float _resMid3 = na, float _resMid4 = na, float _resMid5 = na, float _resMid6 = na, int _drawnRes = 0
     for _k = 1 to 60
         int _best = -1
         int _bestBar = -1
         for [_j, _lb] in resLast
-            _score = _lb + ((array.get(resMax, _j) + array.get(resMin, _j)) / 2 > close ? 100000 : 0)
-            if not array.includes(resPicked, _j) and _score > _bestBar
+            float _candMid = (array.get(resMax, _j) + array.get(resMin, _j)) / 2, int _score = array.get(resScore, _j) * 10 + _lb - int(_candMid * 100) + (_candMid > close ? 100000 : 0)
+            if not array.includes(resPicked, _j) and _score > _bestBar and _lb >= bar_index - len52 + 1 and _candMid <= hi52 and _candMid >= lo52 and (array.get(resScore, _j) >= 1 or _candMid == hi52) and (na(_resMid1) or math.abs(_candMid - _resMid1) / _resMid1 >= zoneMinSep) and (na(_resMid2) or math.abs(_candMid - _resMid2) / _resMid2 >= zoneMinSep) and (na(_resMid3) or math.abs(_candMid - _resMid3) / _resMid3 >= zoneMinSep) and (na(_resMid4) or math.abs(_candMid - _resMid4) / _resMid4 >= zoneMinSep) and (na(_resMid5) or math.abs(_candMid - _resMid5) / _resMid5 >= zoneMinSep) and (na(_resMid6) or math.abs(_candMid - _resMid6) / _resMid6 >= zoneMinSep)
                 _best := _j
                 _bestBar := _score
         if _best >= 0
             array.push(resPicked, _best)
             _midRes = (array.get(resMax, _best) + array.get(resMin, _best)) / 2
-            if _drawnRes < 4
-                addZone(array.get(resMax, _best), array.get(resMin, _best), true, array.get(resFirst, _best), _drawnRes)
+            if _drawnRes < 6
+                _resMid1 := _drawnRes == 0 ? _midRes : _resMid1, _resMid2 := _drawnRes == 1 ? _midRes : _resMid2, _resMid3 := _drawnRes == 2 ? _midRes : _resMid3, _resMid4 := _drawnRes == 3 ? _midRes : _resMid4, _resMid5 := _drawnRes == 4 ? _midRes : _resMid5, _resMid6 := _drawnRes == 5 ? _midRes : _resMid6, addZone(array.get(resMax, _best), array.get(resMin, _best), true, array.get(resFirst, _best), _drawnRes)
                 _drawnRes += 1
-    int[] supPicked = array.new_int(), int _drawnSup = 0
+    int[] supPicked = array.new_int(), float _supMid1 = na, float _supMid2 = na, float _supMid3 = na, float _supMid4 = na, float _supMid5 = na, float _supMid6 = na, int _drawnSup = 0
     for _k = 1 to 60
         int _best = -1
         int _bestBar = -1
         for [_j, _lb] in supLast
-            _score = _lb + ((array.get(supMax, _j) + array.get(supMin, _j)) / 2 < close ? 100000 : 0)
-            if not array.includes(supPicked, _j) and _score > _bestBar
+            float _candMid = (array.get(supMax, _j) + array.get(supMin, _j)) / 2, int _score = array.get(supScore, _j) * 10 + _lb + int(_candMid * 100) + (_candMid < close ? 100000 : 0)
+            if not array.includes(supPicked, _j) and _score > _bestBar and _lb >= bar_index - len52 + 1 and _candMid <= hi52 and _candMid >= lo52 and (array.get(supScore, _j) >= 1 or _candMid == lo52) and (na(_supMid1) or math.abs(_candMid - _supMid1) / _supMid1 >= zoneMinSep) and (na(_supMid2) or math.abs(_candMid - _supMid2) / _supMid2 >= zoneMinSep) and (na(_supMid3) or math.abs(_candMid - _supMid3) / _supMid3 >= zoneMinSep) and (na(_supMid4) or math.abs(_candMid - _supMid4) / _supMid4 >= zoneMinSep) and (na(_supMid5) or math.abs(_candMid - _supMid5) / _supMid5 >= zoneMinSep) and (na(_supMid6) or math.abs(_candMid - _supMid6) / _supMid6 >= zoneMinSep)
                 _best := _j
                 _bestBar := _score
         if _best >= 0
             array.push(supPicked, _best)
             _midSup = (array.get(supMax, _best) + array.get(supMin, _best)) / 2
-            if _drawnSup < 4
-                addZone(array.get(supMax, _best), array.get(supMin, _best), false, array.get(supFirst, _best), _drawnSup)
+            if _drawnSup < 6
+                _supMid1 := _drawnSup == 0 ? _midSup : _supMid1, _supMid2 := _drawnSup == 1 ? _midSup : _supMid2, _supMid3 := _drawnSup == 2 ? _midSup : _supMid3, _supMid4 := _drawnSup == 3 ? _midSup : _supMid4, _supMid5 := _drawnSup == 4 ? _midSup : _supMid5, _supMid6 := _drawnSup == 5 ? _midSup : _supMid6, addZone(array.get(supMax, _best), array.get(supMin, _best), false, array.get(supFirst, _best), _drawnSup)
                 _drawnSup += 1
 confirmedAboveSilver = ta.crossover(close, silverUp)
 confirmedBelowSilver = ta.crossunder(close, silverDn)
