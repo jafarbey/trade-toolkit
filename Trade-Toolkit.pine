@@ -179,6 +179,8 @@ var string setupName = "No Setup"
 var string rating = "HOLD"
 var float wrongPrice = na
 var int ratingBar = na
+var bool ratingExpired = false
+var string expiredRating = ""
 if breakoutBase
     setupName := "Breakout From a Base"
     rating := "BUY/add"
@@ -219,6 +221,22 @@ if rectangleBreak
     rating := close > rangeHigh[1] ? "BUY/add" : "SELL/take profit"
     wrongPrice := close > rangeHigh[1] ? rangeHigh[1] * (1 - buf) : rangeLow[1] * (1 + buf)
     ratingBar := bar_index
+// A rating expires when price closes beyond its own wrong price. The
+// expired BUY/add or SELL/take profit falls to HOLD until a new confirmed
+// setup replaces it; it does not revive if price crosses back. The panel
+// shows the expired rating on its own line, with the Wrong line preserved
+// beneath it (below gold while expired).
+newSetup = breakoutBase or testOfLine or trendIntact or goldenCross or deathCross or capitulationTurn or breakdown or rectangleBreak
+if newSetup
+    ratingExpired := false
+    expiredRating := ""
+else if not ratingExpired and not na(wrongPrice) and bar_index > nz(ratingBar, bar_index)
+    if (rating == "BUY/add" and close < wrongPrice) or (rating == "SELL/take profit" and close > wrongPrice)
+        ratingExpired := true
+        expiredRating := rating
+displayRating = ratingExpired ? "HOLD" : rating
+displayWrong = ratingExpired ? gold : wrongPrice
+wrongDirection = ratingExpired ? "below " : (rating == "SELL/take profit" ? "above " : "below ")
 recent(_cond) => not na(ta.barssince(_cond)) and ta.barssince(_cond) <= 250
 confirmedCount = (recent(breakoutBase) ? 1 : 0) + (recent(testOfLine) ? 1 : 0) + (recent(trendIntact) ? 1 : 0) + (recent(goldenCross) ? 1 : 0) + (recent(deathCross) ? 1 : 0) + (recent(capitulationTurn) ? 1 : 0) + (recent(breakdown) ? 1 : 0) + (recent(rectangleBreak) ? 1 : 0)
 var line wrongLn = na
@@ -228,13 +246,15 @@ if showWrongLine and not na(wrongPrice) and barstate.islast
     label.delete(wrongLb)
     wrongLn := line.new(ratingBar, wrongPrice, bar_index, wrongPrice, color=color.white, width=4, style=line.style_dashed, extend=extend.right)
     //wrongLb := label.new(math.max(nz(ratingBar, bar_index - 190), bar_index - 190), wrongPrice, "WRONG-PRICE LINE " + str.tostring(wrongPrice, format.mintick), style=label.style_label_right, color=color.red, textcolor=color.white, size=size.large)
-var table panel = table.new(position.top_left, 1, 5, bgcolor=color.new(#101418, 35), border_color=color.new(#FFFFFF, 75), border_width=1)
+var table panel = table.new(position.top_left, 1, 7, bgcolor=color.new(#101418, 35), border_color=color.new(#FFFFFF, 75), border_width=1)
 if showPanel and barstate.islast
     table.cell(panel, 0, 0, syminfo.ticker + " — " + str.tostring(confirmedCount) + " confirmed setups", text_color=color.white, text_size=size.small)
-    table.cell(panel, 0, 1, (na(wrongPrice) ? "No Setup" : rating + ", wrong " + (rating == "SELL/take profit" ? "above " : "below ") + str.tostring(wrongPrice, format.mintick)), text_color=color.white, text_size=size.small)
-    table.cell(panel, 0, 2, "Silver " + str.tostring(silver, format.mintick) + "  Gold " + str.tostring(gold, format.mintick), text_color=#B0BEC5, text_size=size.small)
-    table.cell(panel, 0, 3, "Buffer " + str.tostring(bufferPct, "0.00") + "%", text_color=#B0BEC5, text_size=size.small)
-    table.cell(panel, 0, 4, aboveSilver ? "BUY/add territory" : betweenLines ? "Repair territory" : "SELL/take-profit territory", text_color=aboveSilver ? color.green : betweenLines ? color.orange : color.red, text_size=size.small)
+    table.cell(panel, 0, 1, (na(wrongPrice) ? "No Setup" : displayRating), text_color=ratingExpired ? #FFD700 : color.white, text_size=size.small)
+    table.cell(panel, 0, 2, (ratingExpired ? expiredRating + " expired" : na(wrongPrice) ? "" : "Wrong " + wrongDirection + str.tostring(displayWrong, format.mintick)), text_color=color.white, text_size=size.small)
+    table.cell(panel, 0, 3, (ratingExpired ? "Wrong " + wrongDirection + str.tostring(displayWrong, format.mintick) : "Silver " + str.tostring(silver, format.mintick) + "  Gold " + str.tostring(gold, format.mintick)), text_color=ratingExpired ? color.white : #B0BEC5, text_size=size.small)
+    table.cell(panel, 0, 4, (ratingExpired ? "Silver " + str.tostring(silver, format.mintick) + "  Gold " + str.tostring(gold, format.mintick) : "Buffer " + str.tostring(bufferPct, "0.00") + "%"), text_color=#B0BEC5, text_size=size.small)
+    table.cell(panel, 0, 5, (ratingExpired ? "Buffer " + str.tostring(bufferPct, "0.00") + "%" : aboveSilver ? "BUY/add territory" : betweenLines ? "Repair territory" : "SELL/take-profit territory"), text_color=ratingExpired ? #B0BEC5 : aboveSilver ? color.green : betweenLines ? color.orange : color.red, text_size=size.small)
+    table.cell(panel, 0, 6, (ratingExpired ? aboveSilver ? "BUY/add territory" : betweenLines ? "Repair territory" : "SELL/take-profit territory" : ""), text_color=aboveSilver ? color.green : betweenLines ? color.orange : color.red, text_size=size.small)
 stretch = (silver / gold - 1) * 100
 var table stretchMeter = table.new(position.middle_right, 1, 7, bgcolor=color.new(color.black, 20), border_color=color.white, border_width=2, frame_color=color.white, frame_width=3)
 if barstate.islast
