@@ -1,6 +1,5 @@
 //@version=5
 indicator("Trade Toolkit experimental", overlay=true, max_labels_count=500, max_lines_count=500)
-
 showTerritory  = input.bool(true,  "Shaded territory",        group="Features")
 showZones      = input.bool(true,  "Liquidity Zones",         group="Features")
 showPanel      = input.bool(true,  "Setup panel",             group="Features")
@@ -9,49 +8,52 @@ showWrongLine  = input.bool(true,  "Wrong-Price Line",        group="Features")
 showStamps     = input.bool(true,  "Setup Stamps",            group="Features")
 bufferPct = input.float(3.00, "Buffer %", minval=0.0, step=0.25, group="Rules")
 zoneCount = input.int(2, "Liquidity Zones each side", minval=1, maxval=8, group="Rules")
+pivotLen  = input.int(10, "Swing pivot length", minval=3, group="Rules")
 buf = bufferPct / 100.0
-
-silver = ta.ema(close, 50)
-gold   = ta.ema(close, 200)
-silverBufTop = silver * (1 + buf)
-silverBufBot = silver * (1 - buf)
-goldBufTop   = gold   * (1 + buf)
-goldBufBot   = gold   * (1 - buf)
-aboveSilver  = close > silverBufTop
-belowSilver  = close < silverBufBot
-aboveGold    = close > goldBufTop
-belowGold    = close < goldBufBot
-betweenLines = not aboveSilver and not belowGold
-
-bullTerritory = showTerritory and aboveSilver
-bearTerritory = showTerritory and belowGold
-fill(plot(bullTerritory ? silver : na, display=display.none), plot(bullTerritory ? gold : na, display=display.none), color=color.new(#00C853, 82), title="BUY/add territory")
-fill(plot(bearTerritory ? silver : na, display=display.none), plot(bearTerritory ? gold : na, display=display.none), color=color.new(#FF1744, 82), title="SELL/take profit territory")
-fill(plot(showTerritory and betweenLines ? silver : na, display=display.none), plot(showTerritory and betweenLines ? gold : na, display=display.none), color=color.new(#7B1FA2, 80), title="Repair territory")
-
-plot(silver, "Silver (50 EMA)", color=color.new(#C0C0C0, 0), linewidth=2)
-plot(gold,   "Gold (200 EMA)",  color=color.new(#FFD700, 0), linewidth=2)
-plot(showBufferBand ? silverBufTop : na, "Silver +buffer", color=color.new(#C0C0C0, 55), linewidth=1)
-plot(showBufferBand ? silverBufBot : na, "Silver -buffer", color=color.new(#C0C0C0, 55), linewidth=1)
-plot(showBufferBand ? goldBufTop : na, "Gold +buffer", color=color.new(#FFD700, 55), linewidth=1)
-plot(showBufferBand ? goldBufBot : na, "Gold -buffer", color=color.new(#FFD700, 55), linewidth=1)
-
-atr14 = ta.atr(14)
-var box[]   zoneBoxes  = array.new_box()
-var label[] zoneLabels = array.new_label()
+silver = ta.sma(close, 50)
+gold   = ta.sma(close, 200)
+pSilver = plot(silver, "Silver 50-day", color= #C0C0C0, linewidth=4)
+pGold = plot(gold, "Gold 200-day", color= color.new(#FFD700, 0), linewidth=4)
+pClose = plot(close, "Close (fill anchor)", display=display.none)
+aboveSilver = close > silver
+betweenLines = close <= silver and close >= gold
+belowGold = close < gold
+fill(pClose, pSilver, color=showTerritory and aboveSilver ?  color.new(#00695C, 55) : na, title="BUY/add territory")
+fill(pSilver, pGold, color=showTerritory ?  color.new(#7B1FA2, 55) : na, title="Repair territory")
+fill(pClose, pGold, color=showTerritory and belowGold ?  color.new(#7F1D2D, 30) : na, title="SELL/take profit territory")
+silverUp = silver * (1 + buf)
+silverDn = silver * (1 - buf)
+goldUp   = gold * (1 + buf)
+goldDn   = gold * (1 - buf)
+pSilverUp = plot(showBufferBand ? silverUp : na, "Silver buffer top",    linewidth=1, color= color.new(color.yellow, 85))
+pSilverDn = plot(showBufferBand ? silverDn : na, "Silver buffer bottom", linewidth=1, color= color.new(color.yellow, 85))
+pGoldUp   = plot(showBufferBand ? goldUp   : na, "Gold buffer top",      linewidth=1, color= color.new(color.yellow, 85))
+pGoldDn   = plot(showBufferBand ? goldDn   : na, "Gold buffer bottom",   linewidth=1, color= color.new(color.yellow, 85))
+fill(pSilverUp, pSilverDn, color= color.new(color.yellow, 96), title="Buffer Band (silver)")
+fill(pGoldUp,   pGoldDn,   color= color.new(color.yellow, 96), title="Buffer Band (gold)")
+var box[] zoneBoxes = array.new_box()
+var int[] swingHighBars = array.new_int()
+var int[] swingLowBars = array.new_int()
+var float[] swingHighs = array.new_float()
+var float[] swingLows = array.new_float()
+var float[] stampHighs = array.new_float()
+var float[] stampLows = array.new_float()
+var int[] stampHighBars = array.new_int()
+var int[] stampLowBars = array.new_int()
+var bool zonesDrawn = false
+var label[] zoneLabels = array.new_label(), atr14 = ta.atr(14)
 addZone(_top, _bottom, _isResistance, _startBar, _age) =>
     _mid = (_top + _bottom) / 2
     _span = _top - _bottom
     _half = _mid * (_span <= 0 ? 0.006 : 0.0055)
     _topC = _mid + _half
     _botC = _mid - _half
-    bool _near = math.abs(_mid - close) <= close * 0.40
-    _transp = _near ? 35 : 100
-    color _resCol = color.new(#00BFFF, _transp)
-    color _supCol = color.new(#FF8C00, _transp)
+    _transp = 35
+    color _resCol = color.new( #00BFFF, _transp)
+    color _supCol = color.new( #FF8C00, _transp)
     bool _isSupport = not _isResistance
     int _from = math.max(bar_index - 200, 0)
-    int _drawFrom = math.max(_startBar, bar_index - 200)
+    int _flipFrom = math.max(_startBar, bar_index - 200)
     int _segStart = _from
     int _retests = 0
     for _b = _from to bar_index
@@ -59,151 +61,135 @@ addZone(_top, _bottom, _isResistance, _startBar, _age) =>
         bool _backOut = _b != _startBar and ((close[_k + 1] < _botC and close[_k] < _botC and high[_k] >= _botC) or (close[_k + 1] > _topC and close[_k] > _topC and low[_k] <= _topC))
         if _backOut
             _retests += 1
-        bool _flip = _b >= _drawFrom and ((not _isSupport and close[_k] > _topC) or (_isSupport and close[_k] < _botC))
+        bool _flip = _b >= _flipFrom and ((not _isSupport and close[_k] > _topC) or (_isSupport and close[_k] < _botC))
         if _flip
             if _b > _segStart
-                box _seg = box.new(math.max(_segStart, _drawFrom), _topC, _b, _botC, border_color=color.new(_isSupport ? #FF8C00 : #00BFFF, _near ? 25 : 100), border_width=1, bgcolor=_isSupport ? _supCol : _resCol)
+                box _seg = box.new(_segStart, _mid * 1.04, _b, _mid * 0.96, border_color=color.new(_isSupport ?  #FF8C00 :  #00BFFF, 25), border_width=1, bgcolor=_isSupport ? _supCol : _resCol)
                 array.push(zoneBoxes, _seg)
             _isSupport := not _isSupport
             _segStart := _b
-    box _bx = box.new(math.max(_segStart, _drawFrom), _topC, bar_index, _botC, border_color=color.new(_isSupport ? #FF8C00 : #00BFFF, _near ? 25 : 100), border_width=1, bgcolor=_isSupport ? _supCol : _resCol)
+    box _bx = box.new(_segStart, _mid * 1.04, bar_index + 12, _mid * 0.96, border_color=color.new(_isSupport ?  #FF8C00 :  #00BFFF, 25), border_width=1, bgcolor=_isSupport ? _supCol : _resCol)
     array.push(zoneBoxes, _bx)
     int _lbX = bar_index - 14 - (array.size(zoneLabels) % 4) * 22
-    label _lb = label.new(_lbX, _mid, _near ? str.tostring(_mid, format.mintick) + " " + str.tostring(_retests) + "R" : "", style=label.style_label_left, color=color.new(#000000, 100), textcolor=color.white, size=size.small)
+    label _lb = label.new(_lbX, _mid, str.tostring(_mid, format.mintick) + " " + str.tostring(_retests) + "R", style=label.style_label_left, color= color.new(#000000, 100), textcolor= color.white, size=size.normal)
     array.push(zoneLabels, _lb)
     // zone object caps
     // capped below
     // zone label cap
     // capped below
     // capped below
-
-ph  = ta.pivothigh(high, 10, 10)
-pl  = ta.pivotlow(low, 10, 10)
-ph5 = ta.pivothigh(high, 5, 5)
-pl5 = ta.pivotlow(low, 5, 5)
-var float[] swingHighs = array.new_float()
-var int[]   swingHighBars = array.new_int()
-var float[] swingLows = array.new_float()
-var int[]   swingLowBars = array.new_int()
-var float[] stampHighs = array.new_float()
-var int[]   stampHighBars = array.new_int()
-var float[] stampLows = array.new_float()
-var int[]   stampLowBars = array.new_int()
-var bool zonesDrawn = false
+ph = ta.pivothigh(high, 10, 10), ph5 = ta.pivothigh(high, 5, 5)
+pl = ta.pivotlow(low, 10, 10), pl5 = ta.pivotlow(low, 5, 5)
 if not na(ph)
-    array.push(swingHighs, ph)
-    array.push(swingHighBars, bar_index - 10)
+    array.push(swingHighs, ph), array.push(swingHighBars, bar_index - 10)
 if not na(pl)
-    array.push(swingLows, pl)
-    array.push(swingLowBars, bar_index - 10)
+    array.push(swingLows, pl), array.push(swingLowBars, bar_index - 10)
 if not na(ph5)
-    array.push(stampHighs, ph5)
-    array.push(stampHighBars, bar_index - 5)
+    array.push(stampHighs, ph5), array.push(stampHighBars, bar_index - 5)
 if not na(pl5)
-    array.push(stampLows, pl5)
-    array.push(stampLowBars, bar_index - 5)
-
+    array.push(stampLows, pl5), array.push(stampLowBars, bar_index - 5)
 if showZones and barstate.islast and not zonesDrawn
     zonesDrawn := true
-    float[] resTop = array.new_float(), float[] resBot = array.new_float(), int[] resTouch = array.new_int(), int[] resLast = array.new_int(), int[] resFirst = array.new_int()
-    float[] supTop = array.new_float(), float[] supBot = array.new_float(), int[] supTouch = array.new_int(), int[] supLast = array.new_int(), int[] supFirst = array.new_int()
-    for _i = 0 to array.size(swingHighs) - 1
-        _p = array.get(swingHighs, _i)
+    float[] resMin = array.new_float()
+    float[] resMax = array.new_float()
+    int[] resLast = array.new_int(), int[] resFirst = array.new_int()
+    for [_i, _p] in swingHighs
         _b = array.get(swingHighBars, _i)
-        if _b >= bar_index - 200
-            bool _merged = false
-            if array.size(resTop) > 0
-                for _j = 0 to array.size(resTop) - 1
-                    if not _merged and math.abs(_p - (array.get(resTop, _j) + array.get(resBot, _j)) / 2) <= _p * 0.012
-                        array.set(resTop, _j, math.max(array.get(resTop, _j), _p))
-                        array.set(resBot, _j, math.min(array.get(resBot, _j), _p))
-                        array.set(resTouch, _j, array.get(resTouch, _j) + 1)
-                        array.set(resLast, _j, _b)
-                        _merged := true
-            if false and not _merged
-                array.push(resTop, _p)
-                array.push(resBot, _p)
-                array.push(resTouch, 1)
-                array.push(resLast, _b)
-                array.push(resFirst, _b)
-            if not _merged
-                array.push(resTop, _p)
-                array.push(resBot, _p)
-                array.push(resTouch, 1)
-                array.push(resLast, _b)
-                array.push(resFirst, _b)
-    for _i = 0 to array.size(swingLows) - 1
-        _p = array.get(swingLows, _i)
+        bool _merged = false
+        for [_j, _mn] in resMin
+            if false and not _merged and _p >= _mn * 0.9965 and _p <= array.get(resMax, _j) * 1.0035
+                array.set(resMin, _j, math.min(_mn, _p))
+                array.set(resMax, _j, math.max(array.get(resMax, _j), _p))
+                array.set(resLast, _j, _b)
+                _merged := true
+        if not _merged
+            array.push(resMin, _p), array.push(resMax, _p), array.push(resLast, _b), array.push(resFirst, _b)
+    float[] supMin = array.new_float()
+    float[] supMax = array.new_float()
+    int[] supLast = array.new_int(), int[] supFirst = array.new_int()
+    for [_i, _p] in swingLows
         _b = array.get(swingLowBars, _i)
-        if _b >= bar_index - 200
-            bool _merged = false
-            if array.size(supTop) > 0
-                for _j = 0 to array.size(supTop) - 1
-                    if not _merged and math.abs(_p - (array.get(supTop, _j) + array.get(supBot, _j)) / 2) <= _p * 0.012
-                        array.set(supTop, _j, math.max(array.get(supTop, _j), _p))
-                        array.set(supBot, _j, math.min(array.get(supBot, _j), _p))
-                        array.set(supTouch, _j, array.get(supTouch, _j) + 1)
-                        array.set(supLast, _j, _b)
-                        _merged := true
-            if not _merged
-                array.push(supTop, _p)
-                array.push(supBot, _p)
-                array.push(supTouch, 1)
-                array.push(supLast, _b)
-                array.push(supFirst, _b)
-    int _resPicked = 0
-    for _pass = 0 to zoneCount * 2 - 1
+        bool _merged = false
+        for [_j, _mn] in supMin
+            if false and not _merged and _p >= _mn * 0.9965 and _p <= array.get(supMax, _j) * 1.0035
+                array.set(supMin, _j, math.min(_mn, _p))
+                array.set(supMax, _j, math.max(array.get(supMax, _j), _p))
+                array.set(supLast, _j, _b)
+                _merged := true
+        if not _merged
+            array.push(supMin, _p), array.push(supMax, _p), array.push(supLast, _b), array.push(supFirst, _b)
+    int[] resPicked = array.new_int(), int _drawnRes = 0
+    for _k = 1 to 60
         int _best = -1
-        float _bestScore = -1.0
-        if array.size(resTop) > 0
-            for _i = 0 to array.size(resTop) - 1
-                _mid = (array.get(resTop, _i) + array.get(resBot, _i)) / 2
-                if array.get(resTouch, _i) > 0 and _mid > close
-                    _score = array.get(resTouch, _i) * 1000.0 - math.abs(_mid - close) / close * 100.0 - (bar_index - array.get(resLast, _i)) * 0.05
-                    if _score > _bestScore
-                        _bestScore := _score
-                        _best := _i
-        if _best >= 0 and _resPicked < zoneCount * 2
-            addZone(array.get(resTop, _best), array.get(resBot, _best), true, array.get(resFirst, _best), bar_index - array.get(resLast, _best))
-            array.set(resTouch, _best, 0)
-            _resPicked += 1
-    int _supPicked = 0
-    for _pass = 0 to zoneCount * 2 - 1
+        int _bestBar = -1
+        for [_j, _lb] in resLast
+            _score = _lb + ((array.get(resMax, _j) + array.get(resMin, _j)) / 2 > close ? 100000 : 0)
+            if not array.includes(resPicked, _j) and _score > _bestBar
+                _best := _j
+                _bestBar := _score
+        if _best >= 0
+            array.push(resPicked, _best)
+            _midRes = (array.get(resMax, _best) + array.get(resMin, _best)) / 2
+            if _drawnRes < 4
+                addZone(array.get(resMax, _best), array.get(resMin, _best), true, array.get(resFirst, _best), _drawnRes)
+                _drawnRes += 1
+    int[] supPicked = array.new_int(), int _drawnSup = 0
+    for _k = 1 to 60
         int _best = -1
-        float _bestScore = -1.0
-        if array.size(supTop) > 0
-            for _i = 0 to array.size(supTop) - 1
-                _mid = (array.get(supTop, _i) + array.get(supBot, _i)) / 2
-                if array.get(supTouch, _i) > 0 and _mid < close
-                    _score = array.get(supTouch, _i) * 1000.0 - math.abs(_mid - close) / close * 100.0 - (bar_index - array.get(supLast, _i)) * 0.05
-                    if _score > _bestScore
-                        _bestScore := _score
-                        _best := _i
-        if _best >= 0 and _supPicked < zoneCount * 2
-            addZone(array.get(supTop, _best), array.get(supBot, _best), false, array.get(supFirst, _best), bar_index - array.get(supLast, _best))
-            array.set(supTouch, _best, 0)
-            _supPicked += 1
-
-baseHigh = ta.highest(high, 30)[1]
-baseLow  = ta.lowest(low, 30)[1]
-breakoutBase = ta.crossover(close, baseHigh * (1 + buf))
-testOfLine = ta.crossunder(low, silver) and close > silverBufTop
-trendIntact = aboveSilver and ta.crossover(close, ta.highest(high, 20)[1])
-goldenCross = ta.crossover(silver, gold * (1 + buf))
-deathCross = ta.crossunder(silver, gold * (1 - buf))
-capitulationTurn = belowGold and ta.crossover(close, ta.highest(high, 10)[1])
-breakdown = ta.crossunder(close, silverBufBot) and close < gold
-rectangleBreak = ta.crossover(close, ta.highest(high, 40)[1] * (1 + buf)) and aboveSilver
-
-plotshape(showStamps and breakoutBase, title="Breakout From a Base", style=shape.diamond, location=location.belowbar, color=color.new(#00E676, 0), size=size.small)
-plotshape(showStamps and testOfLine, title="Test of the Line", style=shape.diamond, location=location.belowbar, color=color.new(#00E676, 0), size=size.small)
-plotshape(showStamps and trendIntact, title="Trend Intact", style=shape.diamond, location=location.belowbar, color=color.new(#00E676, 0), size=size.small)
-plotshape(showStamps and goldenCross, title="Golden Cross", style=shape.diamond, location=location.belowbar, color=color.new(#FFD700, 0), size=size.small)
-plotshape(showStamps and deathCross, title="Death Cross", style=shape.triangleup, location=location.abovebar, color=color.new(#FF9800, 0), size=size.small)
-plotshape(showStamps and capitulationTurn, title="Capitulation Turn", style=shape.diamond, location=location.belowbar, color=color.new(#00E676, 0), size=size.small)
-plotshape(showStamps and breakdown, title="Breakdown", style=shape.xcross, location=location.abovebar, color=color.new(#FF1744, 0), size=size.small)
-plotshape(showStamps and rectangleBreak, title="Rectangle Break", style=shape.diamond, location=location.belowbar, color=color.new(#00E676, 0), size=size.small)
-
+        int _bestBar = -1
+        for [_j, _lb] in supLast
+            _score = _lb + ((array.get(supMax, _j) + array.get(supMin, _j)) / 2 < close ? 100000 : 0)
+            if not array.includes(supPicked, _j) and _score > _bestBar
+                _best := _j
+                _bestBar := _score
+        if _best >= 0
+            array.push(supPicked, _best)
+            _midSup = (array.get(supMax, _best) + array.get(supMin, _best)) / 2
+            if _drawnSup < 4
+                addZone(array.get(supMax, _best), array.get(supMin, _best), false, array.get(supFirst, _best), _drawnSup)
+                _drawnSup += 1
+confirmedAboveSilver = ta.crossover(close, silverUp)
+confirmedBelowSilver = ta.crossunder(close, silverDn)
+confirmedAboveGold   = ta.crossover(close, goldUp)
+confirmedBelowGold   = ta.crossunder(close, goldDn)
+goldenCross = ta.crossover(silver, gold)
+deathCross  = ta.crossunder(silver, gold)
+baseTop = ta.highest(high, 50)[1]
+breakoutBase = ta.crossover(close, baseTop * (1 + buf))
+testedGold = low <= goldUp and low >= goldDn
+testOfLine = testedGold[1] and confirmedAboveSilver
+trendIntact = silver > gold and confirmedAboveSilver and not testOfLine
+volAvg = ta.sma(volume, 50)
+capitulationTurn = volume > volAvg * 3 and close > open and belowGold[1] and close > low[1]
+baseFloor = ta.lowest(low, 50)[1]
+breakdown = ta.crossunder(close, baseFloor * (1 - buf))
+rangeHigh = ta.highest(high, 40)
+rangeLow  = ta.lowest(low, 40)
+tightRange = (rangeHigh - rangeLow) / close < 0.08
+rectangleBreak = tightRange[1] and (ta.crossover(close, rangeHigh[1] * (1 + buf)) or ta.crossunder(close, rangeLow[1] * (1 - buf)))
+prevHigh = array.size(stampHighs) >= 2 ? array.get(stampHighs, array.size(stampHighs) - 2) : na
+prevHighBar = array.size(stampHighBars) >= 2 ? array.get(stampHighBars, array.size(stampHighBars) - 2) : na
+prevLow = array.size(stampLows) >= 2 ? array.get(stampLows, array.size(stampLows) - 2) : na
+prevLowBar = array.size(stampLowBars) >= 2 ? array.get(stampLowBars, array.size(stampLowBars) - 2) : na
+doubleTop = not na(ph5) and not na(prevHigh) and math.abs(ph5 - prevHigh) / prevHigh < 0.01 and (bar_index - 5) - prevHighBar >= 10
+doubleBottom = not na(pl5) and not na(prevLow) and math.abs(pl5 - prevLow) / prevLow < 0.01 and (bar_index - 5) - prevLowBar >= 10
+hsLeft = array.size(stampHighs) >= 3 ? array.get(stampHighs, array.size(stampHighs) - 3) : na
+hsHead = array.size(stampHighs) >= 3 ? array.get(stampHighs, array.size(stampHighs) - 2) : na
+hsRight = array.size(stampHighs) >= 3 ? array.get(stampHighs, array.size(stampHighs) - 1) : na
+headShoulders = not na(ph5) and not na(hsLeft) and hsHead > hsLeft * 1.01 and hsHead > hsRight * 1.01 and math.abs(hsLeft - hsRight) / hsLeft < 0.03
+plotshape(showStamps and breakoutBase, title="Breakout From a Base", style=shape.diamond, location=location.belowbar, color= color.white, size=size.small)
+plotshape(showStamps and testOfLine, title="Test of the Line", style=shape.flag, location=location.belowbar, color= color.white, size=size.small)
+plotshape(showStamps and trendIntact, title="Trend Intact", style=shape.triangleup, location=location.belowbar, color= #00BFFF, size=size.small)
+plotshape(showStamps and goldenCross, title="Golden Cross", style=shape.xcross, location=location.belowbar, color= #FFD700, size=size.small)
+plotshape(showStamps and deathCross, title="Death Cross", style=shape.xcross, location=location.abovebar, color= #C0C0C0, size=size.small)
+plotshape(showStamps and capitulationTurn, title="Capitulation and Turn", style=shape.cross, location=location.belowbar, color= color.purple, size=size.small)
+plotshape(showStamps and breakdown, title="Breakdown", style=shape.triangledown, location=location.abovebar, color= #FF8C00, size=size.small)
+plotshape(showStamps and rectangleBreak, title="Rectangle", style=shape.square, location=location.belowbar, color= #FF69B4, size=size.small)
+plotshape(showStamps and doubleBottom, title="Double Bottom", style=shape.square, location=location.belowbar, color= color.orange, size=size.small)
+plotshape(showStamps and doubleTop, title="Double Top", style=shape.square, location=location.abovebar, color= #00BFFF, size=size.small)
+plotshape(showStamps and headShoulders, title="Head and Shoulders", style=shape.circle, location=location.abovebar, color= #FF69B4, size=size.small)
+if showStamps and volume >= volAvg * 5
+    label.new(bar_index, low, "★", style=label.style_none, textcolor= color.purple, size=size.large)
 var string setupName = "No Setup"
 var string rating = "HOLD"
 var float wrongPrice = na
@@ -213,42 +199,42 @@ var string expiredRating = ""
 if breakoutBase
     setupName := "Breakout From a Base"
     rating := "BUY/add"
-    wrongPrice := baseHigh * (1 - buf)
+    wrongPrice := baseTop * (1 - buf)
     ratingBar := bar_index
 if testOfLine
     setupName := "Test of the Line"
     rating := "HOLD"
-    wrongPrice := silverBufBot
+    wrongPrice := silver * (1 - buf)
     ratingBar := bar_index
 if trendIntact
     setupName := "Trend Intact"
     rating := "BUY/add"
-    wrongPrice := silverBufBot
+    wrongPrice := silver * (1 - buf)
     ratingBar := bar_index
 if goldenCross
     setupName := "Golden Cross"
     rating := "BUY/add"
-    wrongPrice := goldBufBot
+    wrongPrice := gold * (1 - buf)
     ratingBar := bar_index
 if deathCross
     setupName := "Death Cross"
     rating := "SELL/take profit"
-    wrongPrice := goldBufTop
+    wrongPrice := gold * (1 + buf)
     ratingBar := bar_index
 if capitulationTurn
-    setupName := "Capitulation Turn"
-    rating := "BUY/add"
-    wrongPrice := baseLow * (1 - buf)
+    setupName := "Capitulation and Turn"
+    rating := "HOLD"
+    wrongPrice := low * (1 - buf)
     ratingBar := bar_index
 if breakdown
     setupName := "Breakdown"
     rating := "SELL/take profit"
-    wrongPrice := silverBufTop
+    wrongPrice := baseFloor * (1 + buf)
     ratingBar := bar_index
 if rectangleBreak
-    setupName := "Rectangle Break"
-    rating := "BUY/add"
-    wrongPrice := ta.highest(high, 40)[1] * (1 - buf)
+    setupName := "Rectangle"
+    rating := close > rangeHigh[1] ? "BUY/add" : "SELL/take profit"
+    wrongPrice := close > rangeHigh[1] ? rangeHigh[1] * (1 - buf) : rangeLow[1] * (1 + buf)
     ratingBar := bar_index
 bool newSetup = breakoutBase or testOfLine or trendIntact or goldenCross or deathCross or capitulationTurn or breakdown or rectangleBreak
 if newSetup
@@ -257,43 +243,39 @@ if newSetup
 else if not ratingExpired and not na(wrongPrice) and ((rating == "SELL/take profit" and close > wrongPrice) or (rating == "BUY/add" and close < wrongPrice))
     ratingExpired := true
     expiredRating := rating
-string displayRating = ratingExpired ? "HOLD" : rating
+string displayRating = (not ratingExpired and rating == "HOLD" and setupName == "Capitulation and Turn") ? "HOLD" : (ratingExpired or rating == "HOLD" or na(wrongPrice)) ? (aboveSilver ? "BUY/add" : betweenLines ? "HOLD" : "SELL/take profit") : rating
 string expiredNote = ratingExpired ? " (" + expiredRating + " expired)" : ""
-recent(_cond) =>
-    ta.barssince(_cond) <= 250
+recent(_cond) => not na(ta.barssince(_cond)) and ta.barssince(_cond) <= 250
 confirmedCount = (recent(breakoutBase) ? 1 : 0) + (recent(testOfLine) ? 1 : 0) + (recent(trendIntact) ? 1 : 0) + (recent(goldenCross) ? 1 : 0) + (recent(deathCross) ? 1 : 0) + (recent(capitulationTurn) ? 1 : 0) + (recent(breakdown) ? 1 : 0) + (recent(rectangleBreak) ? 1 : 0)
-
 var line wrongLn = na
 var label wrongLb = na
-if showWrongLine and barstate.islast and not na(wrongPrice)
+if showWrongLine and not na(wrongPrice) and barstate.islast
     line.delete(wrongLn)
     label.delete(wrongLb)
-    wrongLn := line.new(ratingBar, wrongPrice, bar_index, wrongPrice, color=color.new(color.white, 0), width=4, style=line.style_dashed)
-    // wrongLb := label.new(bar_index, wrongPrice, rating == "SELL/take profit" ? "Wrong above " + str.tostring(wrongPrice, format.mintick) : "Wrong below " + str.tostring(wrongPrice, format.mintick), style=label.style_label_left, color=color.new(color.white, 100), textcolor=color.white, size=size.small)
-
-var table panel = table.new(position.top_left, 1, 7, bgcolor=color.new(#111111, 15), border_width=1, border_color=color.new(color.gray, 60))
+    wrongLn := line.new(ratingBar, wrongPrice, bar_index, wrongPrice, color= color.white, width=4, style=line.style_dashed, extend=extend.right)
+    //wrongLb := label.new(math.max(nz(ratingBar, bar_index - 190), bar_index - 190), wrongPrice, "WRONG-PRICE LINE " + str.tostring(wrongPrice, format.mintick), style=label.style_label_right, color=color.red, textcolor=color.white, size=size.large)
+var table panel = table.new(position.top_left, 1, 7, bgcolor= color.new(#101418, 35), border_color= color.new(#FFFFFF, 75), border_width=1)
 if showPanel and barstate.islast
-    table.cell(panel, 0, 0, syminfo.ticker + " — " + str.tostring(confirmedCount) + " confirmed setups", text_color=color.white, text_size=size.normal)
-    table.cell(panel, 0, 1, na(wrongPrice) ? "No Setup" : displayRating, text_color=color.white, text_size=size.large)
-    table.cell(panel, 0, 2, ratingExpired ? expiredRating + " expired" : "", text_color=color.yellow, text_size=size.normal)
-    table.cell(panel, 0, 3, na(wrongPrice) ? "" : "Wrong " + (rating == "SELL/take profit" ? "above " : "below ") + str.tostring(wrongPrice, format.mintick), text_color=color.white, text_size=size.large)
-    table.cell(panel, 0, 4, "Silver " + str.tostring(silver, format.mintick) + "  Gold " + str.tostring(gold, format.mintick), text_color=color.silver, text_size=size.normal)
-    table.cell(panel, 0, 5, "Buffer " + str.tostring(bufferPct, "0.00") + "%", text_color=color.gray, text_size=size.normal)
-    table.cell(panel, 0, 6, aboveSilver ? "BUY/add territory" : betweenLines ? "Repair territory" : "SELL/take profit territory", text_color=aboveSilver ? color.green : betweenLines ? color.orange : color.red, text_size=size.normal)
-
-stretchPct = (close / gold - 1) * 100
-var table stretchBox = table.new(position.middle_right, 1, 7, bgcolor=color.new(#111111, 25), border_width=1, border_color=color.new(color.gray, 60))
+    table.cell(panel, 0, 0, syminfo.ticker + " — " + str.tostring(confirmedCount) + " confirmed setups", text_color= color.white, text_size=size.normal)
+    table.cell(panel, 0, 1, na(wrongPrice) ? "No Setup" : displayRating, text_color= color.white, text_size=size.large)
+    table.cell(panel, 0, 2, ratingExpired ? expiredRating + " expired" : "", text_color= color.yellow, text_size=size.normal)
+    table.cell(panel, 0, 3, na(wrongPrice) ? "" : "Wrong " + (displayRating == "SELL/take profit" ? "above " : "below ") + str.tostring(wrongPrice, format.mintick), text_color= color.white, text_size=size.large)
+    table.cell(panel, 0, 4, "Silver " + str.tostring(silver, format.mintick) + "   Gold " + str.tostring(gold, format.mintick), text_color= #B0BEC5, text_size=size.normal)
+    table.cell(panel, 0, 5, "Buffer " + str.tostring(bufferPct, "0.00") + "%", text_color= #B0BEC5, text_size=size.normal)
+    table.cell(panel, 0, 6, (aboveSilver and displayRating == "BUY/add") ? "BUY/add territory" : (betweenLines and displayRating == "HOLD") ? "Repair territory" : (not aboveSilver and not betweenLines and displayRating == "SELL/take profit") ? "SELL/take profit territory" : aboveSilver ? "Above silver" : betweenLines ? "Between silver and gold" : "Below silver and gold", text_color=aboveSilver ?  color.green : betweenLines ?  color.orange :  color.red, text_size=size.normal)
+stretch = (silver / gold - 1) * 100
+var table stretchMeter = table.new(position.middle_right, 1, 7, bgcolor= color.new(color.black, 20), border_color= color.white, border_width=2, frame_color= color.white, frame_width=3)
 if barstate.islast
-    table.cell(stretchBox, 0, 0, "Stretch " + str.tostring(stretchPct, "0.0") + "%", text_color=color.white, text_size=size.small)
-    table.cell(stretchBox, 0, 1, "■■■■", text_color=color.new(#00E676, 0), text_size=size.normal)
-    table.cell(stretchBox, 0, 2, "■■■■", text_color=color.new(#FFEB3B, 0), text_size=size.normal)
-    table.cell(stretchBox, 0, 3, "■■■■", text_color=color.new(#FF9800, 0), text_size=size.normal)
-    table.cell(stretchBox, 0, 4, "■■■■", text_color=color.new(#FF1744, 0), text_size=size.normal)
-    table.cell(stretchBox, 0, 5, "", text_color=color.white, text_size=size.small)
-    table.cell(stretchBox, 0, 6, "", text_color=color.white, text_size=size.small)
-
-alertcondition(breakoutBase, "Breakout From a Base confirmed", "Trade Toolkit: breakout from a base confirmed beyond the buffer.")
-alertcondition(testOfLine, "Test of the Line confirmed", "Trade Toolkit: test of the line confirmed beyond the buffer.")
-alertcondition(trendIntact, "Trend Intact confirmed", "Trade Toolkit: trend intact confirmed beyond the buffer.")
+    table.cell(stretchMeter, 0, 0, "Stretch " + str.tostring(stretch, "#.#") + "%", text_color= color.white, bgcolor= color.new(color.black, 20), text_size=size.small)
+    table.cell(stretchMeter, 0, 1, "███", text_color=stretch > 30 ?  #8B00FF :  #2A2E39, text_size=size.large)
+    table.cell(stretchMeter, 0, 2, "███", text_color=stretch > 20 ?  #2962FF :  #2A2E39, text_size=size.large)
+    table.cell(stretchMeter, 0, 3, "███", text_color=stretch > 10 ?  #00E676 :  #2A2E39, text_size=size.large)
+    table.cell(stretchMeter, 0, 4, "███", text_color=stretch > 0 ?  #FFEA00 :  #2A2E39, text_size=size.large)
+    table.cell(stretchMeter, 0, 5, "███", text_color=stretch > -18 ?  #FF8C00 :  #2A2E39, text_size=size.large)
+    table.cell(stretchMeter, 0, 6, "███", text_color=stretch > -30 ?  #FF1744 :  #2A2E39, text_size=size.large)
+alertcondition(confirmedAboveSilver, "Confirmed above silver", "Trade Toolkit: close confirmed above the silver 50-day line beyond the buffer.")
+alertcondition(confirmedBelowSilver, "Confirmed below silver", "Trade Toolkit: close confirmed below the silver 50-day line beyond the buffer.")
+alertcondition(confirmedAboveGold, "Confirmed above gold", "Trade Toolkit: close confirmed above the gold 200-day line beyond the buffer.")
+alertcondition(confirmedBelowGold, "Confirmed below gold", "Trade Toolkit: close confirmed below the gold 200-day line beyond the buffer.")
 alertcondition(goldenCross, "Golden Cross confirmed", "Trade Toolkit: silver crossed above gold beyond the buffer.")
 alertcondition(deathCross, "Death Cross confirmed", "Trade Toolkit: silver crossed below gold beyond the buffer.")
